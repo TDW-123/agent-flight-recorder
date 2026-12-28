@@ -108,7 +108,7 @@ export async function startRecorder(options: RecorderOptions): Promise<RecorderH
   };
 }
 
-export { anthropicParser, createDefaultParsers, genericParser, openaiParser } from './parsers/registry.js';
+export { anthropicParser, createDefaultParsers, genericParser, geminiParser, openaiParser } from './parsers/registry.js';
 export type { FlightParser, FlightRecord, ParsedFlightMeta } from './parsers/types.js';
 export { JsonlFlightStore } from './storage/jsonl-store.js';
 export { renderViewerHtml } from './ui/viewer.js';

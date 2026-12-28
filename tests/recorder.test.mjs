@@ -4,9 +4,44 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { startRecorder } from '../dist/index.mjs';
+import { createDefaultParsers, startRecorder } from '../dist/index.mjs';
 
 const require = createRequire(import.meta.url);
+
+test('selects Gemini generateContent and maps synthetic usage and function names', () => {
+  const parsers = createDefaultParsers();
+  const path = '/v1beta/models/gemini-example:generateContent';
+  const request = { model: 'gemini-example', contents: [{ role: 'user', parts: [{ text: 'synthetic request' }] }] };
+  const parser = parsers.find((candidate) => candidate.match(path, request));
+  assert.equal(parser.name, 'gemini');
+  assert.equal(parsers.find((candidate) => candidate.match(`${path}?key=synthetic`, request)).name, 'gemini');
+  const response = {
+    usageMetadata: { promptTokenCount: 123, candidatesTokenCount: 45 },
+    candidates: [{ content: { parts: [
+      { text: 'synthetic response' },
+      { functionCall: { name: 'lookup_item', args: { item: 'SYNTHETIC_ARGUMENT' } } },
+      { functionCall: { name: 'summarize_item', args: { detail: 'example' } } },
+    ] } }],
+  };
+  const meta = parser.parse(request, response);
+  assert.equal(meta.provider, 'gemini');
+  assert.equal(meta.inputTokens, 123);
+  assert.equal(meta.outputTokens, 45);
+  assert.deepEqual(meta.toolCalls, ['lookup_item', 'summarize_item']);
+  assert.doesNotMatch(JSON.stringify(meta), /SYNTHETIC_ARGUMENT/);
+
+  const textOnly = parser.parse(request, {
+    usageMetadata: { promptTokenCount: 7, candidatesTokenCount: 3 },
+    candidates: [{ content: { parts: [{ text: 'only text' }] } }],
+  });
+  assert.equal(textOnly.inputTokens, 7);
+  assert.equal(textOnly.outputTokens, 3);
+  assert.deepEqual(textOnly.toolCalls, []);
+
+  const fallback = parsers.find((candidate) => candidate.match('/unrelated', {}));
+  assert.equal(fallback.name, 'generic');
+  assert.equal(fallback.parse({}, {}).provider, 'generic');
+});
 
 test('proxies LLM calls, persists JSONL flights, serves /_recorder web UI & API', async () => {
   const logFile = join(process.cwd(), '.tmp-test-flights.jsonl');
